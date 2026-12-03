@@ -1,0 +1,41 @@
+name: Build Namaz Tracker APK
+on:
+  workflow_dispatch:
+  push:
+    branches: ['main', 'master']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Test motion algorithm
+        run: bash tests/run.sh
+      - name: Build debug APK
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Prepare APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk NamazTracker.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NamazTracker-debug-apk
+          path: NamazTracker.apk
+      - name: Publish downloadable APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0-build-${GITHUB_RUN_NUMBER}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" NamazTracker.apk --clobber
+          else
+            gh release create "$TAG" NamazTracker.apk --target "$GITHUB_SHA" --title "Namaz Tracker 1.0 (build ${GITHUB_RUN_NUMBER})" --notes "Debug-signed experimental Android app. Motion counting requires testing and manual confirmation." --latest
+          fi
